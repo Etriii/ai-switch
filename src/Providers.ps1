@@ -6,7 +6,11 @@ function Get-AiSafeError([string]$Code) {
         'LoginCancelled','LoginFailed','ReauthenticationRequired','SignedOut','InvalidData','InvalidRecord','InvalidSnapshot',
         'InvalidJournal','JournalBindingMismatch','InvalidSchema','UnsafeAcl','ReparsePoint',
         'UnknownStoreEntry','DuplicateStoreIdentity','InvalidAction','PathBoundary','InvalidResource',
-        'IncompleteBoundary','MissingResourceDirectory')
+        'IncompleteBoundary','MissingResourceDirectory','UsageQueryFailed','UsageIsolationUnverified',
+        'ProtocolTimeout','ProtocolClosed','ProtocolOversized','ProtocolInvalid','ClaudeProvenanceUnverified',
+        'CollectorOversized','CollectorInvalid','CollectorSettingsInvalid','CollectorExistingCommand',
+        'CollectorOwnershipConflict','CollectorNotOwned','NativeVersionUnsupported','UsageActiveAccount',
+        'ProbeRecoveryRequired','LoginRecoveryRequired')
     if ($Code -in $known) { return $Code }
     return 'OperationFailed'
 }
@@ -40,25 +44,32 @@ function New-AiNativeContext([string]$Provider) {
     $homePath = Get-AiHome $Provider
     $refusal = 'NativeCodexUnverified'; if ($Provider -eq 'claude') { $refusal='NativeClaudeUnverified' }
     $processObserver = ${function:Test-AiProviderBusy}
-    return @{
-        Provider=$Provider;Backend='unverified';Home=$homePath;
+    $context = @{
+        Provider=$Provider;Backend='unverified';Home=$homePath;Deferred=($Provider -eq 'claude');
         Store=(Join-Path $env:LOCALAPPDATA ('AI Switch\' + $Provider));Resources=@();
         PathBoundary={param($Path)};
         Capability={ throw [InvalidOperationException]::new($refusal) }.GetNewClosure();
         Processes={ & $processObserver $Provider { Get-Process -ErrorAction Stop } { Get-Service -ErrorAction Stop } }.GetNewClosure();
         Observe={ Stop-Ai 'IdentityUnverified' };Login={ Stop-Ai 'UnsupportedBackend' };
+        CollectionCapability={ Stop-Ai 'ClaudeProvenanceUnverified' };
         Clock={ [DateTime]::UtcNow };BeforeWrite={param($Path)};Checkpoint={param($Name)};
         Protect={param([byte[]]$Bytes) return ,([Security.Cryptography.ProtectedData]::Protect($Bytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))};
         Unprotect={param([byte[]]$Bytes) return ,([Security.Cryptography.ProtectedData]::Unprotect($Bytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))}
     }
+    if($Provider -eq 'codex') {
+        $command=Get-Command 'codex.exe' -CommandType Application -ErrorAction SilentlyContinue
+        if($null -ne $command){Initialize-AiCodexContext $context $command.Source}
+    }
+    return $context
 }
 
 function Get-AiProviderCapability {
     param([ValidateSet('codex','claude')][string]$Provider)
     $c = New-AiNativeContext $Provider
-    $reason = 'NativeCodexUnverified'; if ($Provider -eq 'claude') { $reason='NativeClaudeUnverified' }
-    [pscustomobject]@{Provider=$Provider;Home=$c.Home;NativeSupported=$false;Reason=$reason;
-        Scope='This terminal environment only; effective backend, identity and owned resources unverified.'}
+    $reason='';$supported=$false
+    try {& $c.Capability;$supported=$true} catch {$reason=Get-AiSafeError $_.Exception.Message}
+    [pscustomobject]@{Provider=$Provider;Home=$c.Home;NativeSupported=$supported;Reason=$reason;
+        Scope='Windows subscription file storage only; live account acceptance is separate.'}
 }
 
 function Invoke-AiOfficialLogin($C) {

@@ -16,7 +16,7 @@ function Get-AiRecords($C) {
     foreach ($path in [IO.Directory]::GetFileSystemEntries($C.Store)) {
         $name = [IO.Path]::GetFileName($path)
         if ([IO.Directory]::Exists($path)) { Stop-Ai 'UnknownStoreEntry' }
-        if ($name -eq 'pending.journal') { continue }
+        if ($name -in @('pending.journal','collector.owner')) { continue }
         if ($name -notmatch '^[a-f0-9]{32}\.record$') { Stop-Ai 'UnknownStoreEntry' }
         $record = Read-AiProtected $C $name
         Assert-AiRecord $C $record $name.Substring(0,32)
@@ -37,6 +37,7 @@ function New-AiPromotion($C, $Old, $Identity, $Snapshot, [string]$OperationId) {
     $record = @{Schema=1;Provider=$C.Provider;Backend=$C.Backend;Id=$id;
         Revision=[guid]::NewGuid().ToString('N');OperationId=$OperationId;
         Identity=$Identity;Snapshot=$Snapshot;Updated=(& $C.Clock).ToString('o')}
+    if ($null -ne $Old -and $Old.ContainsKey('Quota')) { $record.Quota=$Old.Quota }
     return @{Expected=$expected;Record=$record}
 }
 

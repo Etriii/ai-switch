@@ -229,10 +229,8 @@ $count = & $module {
     }
     . (Join-Path $Tests 'Recovery.Tests.ps1')
     . (Join-Path $Tests 'Foundation.Tests.ps1')
-    # Production adapter gates do not inspect credential contents or create stores.
-    Fails { Invoke-AiAccountOperation -Provider codex -Action Save } 'NativeCodexUnverified'
+    # Do not run a supported native operation against the test runner's real home.
     Fails { Invoke-AiAccountOperation -Provider claude -Action Save } 'NativeClaudeUnverified'
-    Check (-not (Get-AiProviderCapability codex).NativeSupported) 'Codex native blocked'
     Check (-not (Get-AiProviderCapability claude).NativeSupported) 'Claude native blocked'
     return $script:Count
 } $root $PSScriptRoot

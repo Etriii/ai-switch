@@ -1,1 +1,4 @@
 /.implementation-plans/
+/dist/
+/*.tgz
+/node_modules/

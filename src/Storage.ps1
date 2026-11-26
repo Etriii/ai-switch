@@ -143,7 +143,7 @@ function Write-AiFile($C, [string]$Path, $State, $Expected, [switch]$Protected) 
 }
 
 function Get-AiProtectedPath($C, [string]$Name) {
-    if ($Name -notmatch '^([a-f0-9]{32}\.record|pending\.journal)$') { Stop-Ai 'InvalidRecordId' }
+    if ($Name -notmatch '^([a-f0-9]{32}\.record|pending\.journal|collector\.owner)$') { Stop-Ai 'InvalidRecordId' }
     return Join-Path $C.Store $Name
 }
 

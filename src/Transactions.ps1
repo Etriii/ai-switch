@@ -185,6 +185,8 @@ function Complete-AiPromotions($C, $J) {
 }
 
 function Remove-AiJournal($C) {
+    $journal=Read-AiProtected $C 'pending.journal'
+    if($journal.ContainsKey('LoginHome')){Remove-AiCodexLoginHome $C $journal}
     $path = Get-AiProtectedPath $C 'pending.journal'; Assert-AiPath $C $path
     [IO.File]::Delete($path)
 }
@@ -192,10 +194,23 @@ function Remove-AiJournal($C) {
 function Restore-AiTransaction($C, $J) {
     Assert-AiJournal $C $J
     Assert-AiReady $C -Processes
+    if($J.Operation -eq 'Usage' -and $J.Phase -in @('Prepared','Writing') -and $J.ContainsKey('LoginHome')) {
+        if($J.ContainsKey('QueryStarted') -and $J.QueryStarted -eq $false) {
+            Assert-AiNativeState $C $J.Before
+            Remove-AiJournal $C
+            return 'Restored'
+        }
+        Complete-AiCodexUsage $C $J
+        return 'Promoted'
+    }
     if ($J.Phase -eq 'Completed') { Remove-AiJournal $C; return 'Cleaned' }
     if ($J.Phase -in @('NativeVerified','Promoting')) {
         Assert-AiNativeState $C $J.After
-        if (-not (Test-AiIdentity (Get-AiIdentity $C (Get-AiNativeState $C)) $J.Identity)) { Stop-Ai 'IdentityMismatch' }
+        $verified=Get-AiNativeState $C
+        if($J.Operation -eq 'Usage') {
+            $verified=Get-AiDesiredState $C $J.Promotions[0].Record.Snapshot $verified
+        }
+        if (-not (Test-AiIdentity (Get-AiIdentity $C $verified) $J.Identity)) { Stop-Ai 'IdentityMismatch' }
         Complete-AiPromotions $C $J
         return 'Promoted'
     }

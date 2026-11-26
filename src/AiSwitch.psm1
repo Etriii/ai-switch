@@ -5,4 +5,9 @@ Add-Type -AssemblyName System.Security
 . "$PSScriptRoot/Transactions.ps1"
 . "$PSScriptRoot/Providers.ps1"
 . "$PSScriptRoot/Accounts.ps1"
-Export-ModuleMember -Function Invoke-AiAccountOperation,Get-AiSavedAccount,Get-AiPendingRecovery,Restore-AiPendingOperation,Get-AiProviderCapability
+. "$PSScriptRoot/Protocol.ps1"
+. "$PSScriptRoot/Codex.ps1"
+. "$PSScriptRoot/Usage.ps1"
+. "$PSScriptRoot/CollectorSettings.ps1"
+. "$PSScriptRoot/Console.ps1"
+Export-ModuleMember -Function Invoke-AiAccountOperation,Get-AiSavedAccount,Get-AiPendingRecovery,Restore-AiPendingOperation,Get-AiProviderCapability,Start-AiPicker
