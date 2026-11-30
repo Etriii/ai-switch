@@ -9,6 +9,12 @@ Add-Type -AssemblyName System.Security
 $script:RuntimeManifest=Import-PowerShellDataFile (Join-Path $PSScriptRoot '../runtime.psd1')
 
 function Get-AiInstallationError([string]$Code) {
+    if($Code -eq 'InstallDirectoryInvalid') {
+        return 'Choose an absolute local folder, not a drive root or file. Semicolons, wildcard characters and relative paths are not supported.'
+    }
+    if($Code -eq 'InstallDirectoryRequired') {
+        return 'An interactive terminal is required to choose a folder. For unattended use, provide -InstallDirectory with the destination folder.'
+    }
     if($Code -eq 'CollectorRuntimeReference') {
         return 'CollectorRuntimeReference. Edit only statusLine in the effective Claude user settings.json: remove every invocation of the AI Switch app directory or replace it with an independent command. Preserve other keys, then rerun uninstall.ps1.'
     }
@@ -16,6 +22,44 @@ function Get-AiInstallationError([string]$Code) {
         'InstallRecoveryConflict','InstallRecoveryRequired','InstallRemoving','InstallPathConflict','InstallRuntimeModified',
         'ProviderLocked','ReparsePoint','CollectorOwnershipConflict','ProtectedReadFailed','ExternalConflict')) {return $Code}
     return 'OperationFailed (diagnostics redacted)'
+}
+
+function ConvertTo-AiInstallationDirectory([string]$Value) {
+    try {
+        $value=[Environment]::ExpandEnvironmentVariables($Value.Trim().Trim('"'))
+        if($value -notmatch '^[a-zA-Z]:[\\/]' -or $value.Substring(2) -match '[\x00-\x1f";<>|?*:]'){throw 'invalid'}
+        $full=[IO.Path]::GetFullPath($value).TrimEnd('\','/')
+        if($full.Length -le 3 -or [IO.File]::Exists($full)){throw 'invalid'}
+        foreach($part in $full.Substring(3).Split('\')) {
+            if($part -match '[ .]$' -or $part -match '^(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)'){throw 'invalid'}
+        }
+        return $full
+    } catch {Stop-Ai 'InstallDirectoryInvalid'}
+}
+
+function Get-AiDefaultInstallationDirectory {
+    $app=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+    if([IO.File]::Exists((Join-Path $app '.ai-switch-install.json'))) {
+        return [IO.Path]::GetDirectoryName($app)
+    }
+    return Join-Path $env:LOCALAPPDATA 'AI Switch'
+}
+
+function Read-AiInstallationDirectory([scriptblock]$ReadDirectory) {
+    if($null -eq $ReadDirectory) {
+        if([Console]::IsInputRedirected -or [Console]::IsOutputRedirected){Stop-Ai 'InstallDirectoryRequired'}
+        $ReadDirectory={param($Prompt) Read-Host $Prompt}
+    }
+    $default=Get-AiDefaultInstallationDirectory
+    while($true) {
+        $value=& $ReadDirectory ('AI Switch installation folder (Enter for '+$default+')')
+        if([string]::IsNullOrWhiteSpace($value)){$value=$default}
+        try {return ConvertTo-AiInstallationDirectory $value}
+        catch {
+            if($_.Exception.Message -ne 'InstallDirectoryInvalid'){throw}
+            Write-Host (Get-AiInstallationError $_.Exception.Message)
+        }
+    }
 }
 
 function Assert-AiInstallPath($C,[string]$Path) {
@@ -29,9 +73,8 @@ function Assert-AiInstallPath($C,[string]$Path) {
     }
 }
 
-function New-AiInstallationContext {
-    $root=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'AI Switch')).TrimEnd('\')
-    if($root.Contains(';')){Stop-Ai 'InstallPathConflict'}
+function New-AiInstallationContext([string]$InstallDirectory=(Get-AiDefaultInstallationDirectory)) {
+    $root=ConvertTo-AiInstallationDirectory $InstallDirectory
     $collector=New-AiNativeContext 'claude'
     $collector.Resources=@(@{Id='settings';Kind='File';Path=(Join-Path $collector.Home 'settings.json')})
     return @{Root=$root;Boundary={param($Path)};Copy={param($From,$To) [IO.File]::Copy($From,$To,$false)};
@@ -318,7 +361,7 @@ function Invoke-AiUninstall($C,$Manifest) {
             ('PATH: '+$app+'; remove one exact installer-added entry only if owned; pre-existing entries remain.'),
             ('Claude user setting: '+(Join-Path $C.Collector.Home 'settings.json')+' -> statusLine (conditional restoration)'),
             ('Collector receipt: '+(Join-Path $C.Collector.Store 'collector.owner')),
-            ('Retain accounts/recovery: '+$C.Root+'\codex and \claude; retain source/native logins and unrelated files.'))
+            ('Retain accounts/recovery: '+[IO.Path]::GetDirectoryName($C.Collector.Store)+'; retain source/native logins and unrelated files.'))
         foreach($asset in $Manifest.Assets){$lines+=('Remove owned asset: '+(Join-Path $app $asset))}
         $lines+=('Remove install receipt: '+(Join-Path $app '.ai-switch-install.json'))
         $lines|Write-Output
@@ -354,14 +397,21 @@ function Invoke-AiUninstall($C,$Manifest) {
 }
 
 function Install-AiSwitch {
-    param([Parameter(Mandatory=$true)][string]$Source)
-    $r=Invoke-AiInstall (New-AiInstallationContext) $Source
+    param([Parameter(Mandatory=$true)][string]$Source,[string]$InstallDirectory='')
+    if([string]::IsNullOrWhiteSpace($InstallDirectory)){$InstallDirectory=Read-AiInstallationDirectory}
+    $r=Invoke-AiInstall (New-AiInstallationContext $InstallDirectory) $Source
     Write-Output ('Installed ai-switch '+$r.Version+' at '+$r.App+'. Reopen your terminal to reload user PATH.')
 }
 
 function Uninstall-AiSwitch {
-    $manifest=Get-AiAssetManifest ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')))
-    Invoke-AiUninstall (New-AiInstallationContext) $manifest
+    param([string]$InstallDirectory='')
+    $runtime=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+    $manifest=Get-AiAssetManifest $runtime
+    if([string]::IsNullOrWhiteSpace($InstallDirectory)) {
+        if([IO.File]::Exists((Join-Path $runtime '.ai-switch-install.json'))){$InstallDirectory=[IO.Path]::GetDirectoryName($runtime)}
+        else {$InstallDirectory=Read-AiInstallationDirectory}
+    }
+    Invoke-AiUninstall (New-AiInstallationContext $InstallDirectory) $manifest
 }
 
 Export-ModuleMember -Function Install-AiSwitch,Uninstall-AiSwitch,Get-AiInstallationError

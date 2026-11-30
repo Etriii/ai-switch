@@ -5,7 +5,7 @@ if ($args.Count -eq 1 -and $args[0] -eq '--version') {
 }
 if ($args.Count -eq 1 -and $args[0] -eq '--help') {
     Write-Output 'Usage: ai-switch [codex|claude] | --help | --version'
-    Write-Output 'Keyboard account picker: Up/Down, Enter, Esc, R usage refresh, Ctrl+C cancel.'
+    Write-Output 'Keyboard account picker: Up/Down, Enter, Esc, U cached usage, R usage refresh, Ctrl+C cancel.'
     Write-Output 'Codex requires the inspected CLI and explicit unmanaged subscription file storage. Claude support is deferred.'
     Write-Output 'Usage refresh targets inactive Codex users; active-user refresh refuses to protect native credentials.'
     Write-Output 'Recovery API: Import-Module ./src/AiSwitch.psm1; Get-AiPendingRecovery -Provider codex'

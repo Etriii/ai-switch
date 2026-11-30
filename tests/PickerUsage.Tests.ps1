@@ -81,6 +81,38 @@ $count=& $module {
         Check ((Get-AiProviderView $c).Native.StartsWith('Unmanaged')) 'remove active leaves unmanaged native identity'
     }
     $items=@();foreach($i in 1..300){$items+=@{Kind='Account';Label=('same ['+$i+']');Detail=''}}
+    $blocked=New-FixtureContext (Join-Path $Root 'picker-blocked') 'codex';$blocked.Available=$true
+    Set-FixtureNative $blocked (New-FixtureSnapshot $blocked 'blocked' 'synthetic-preserved')
+    $blockedBefore=Get-AiNativeState $blocked
+    $blocked.Capability={Stop-Ai 'UnsupportedBackend' 'CustomProvider'}
+    $view=Get-AiProviderView $blocked
+    Check (($view.Items.Kind -join ',') -eq 'Explain,Retry,Back') 'blocked backend offers setup retry and back only'
+    Check (($view.Header -join ' ').Contains('custom provider')) 'blocked screen explains the actual configuration issue'
+    $keys=New-Keys @('Refresh','Enter','Esc','Down','Enter','Esc')
+    Check ((Invoke-AiPicker $keys {param($P) $blocked}.GetNewClosure() 'codex') -eq 0) 'setup read return and retry work without attempting mutation'
+    Check (($keys.State.Frames|ForEach-Object {$_ -join ' '}) -match 'model_provider = "openai"') 'setup view shows actionable OpenAI settings'
+    foreach($resource in $blocked.Resources){Check (Test-AiSameState $blockedBefore[$resource.Id] (Get-AiNativeState $blocked)[$resource.Id]) 'blocked navigation preserves native state'}
+    Check (-not [IO.Directory]::Exists($blocked.Store)) 'blocked navigation creates no saved-account store'
+    $keys=New-Keys @('End','Enter')
+    $r=Read-AiMenu $keys @('Choose') $items
+    Check ($r.Index -eq 299) 'End reaches the last account'
+    $keys=New-Keys @('End','Home','Enter')
+    Check ((Read-AiMenu $keys @('Choose') $items).Index -eq 0) 'Home returns to first account'
+    $keys=New-Keys @('Down','End','Esc')
+    $keys.Size={@{Width=32;Height=8}}
+    Show-AiMessage $keys @('A readable error',('long explanation '*30),'FINAL RECOVERY STEP') 'Action unavailable'
+    $lastFrame=$keys.State.Frames[$keys.State.Frames.Count-1]
+    Check (($lastFrame -join ' ').Contains('FINAL RECOVERY STEP')) 'message scrolling reaches final instruction'
+    Check (@($lastFrame|Where-Object {$_ -like '> *' -or $_ -like '*Accounts/actions*' -or $_ -like '*R usage*'}).Count -eq 0) 'message is readable text without selectable action rows or refresh hints'
+    Check ($lastFrame.Count -lt 8 -and @($lastFrame|Where-Object {$_.Length -ge 32}).Count -eq 0) 'message fits narrow viewport'
+    $keys=New-Keys @('Cancel')
+    Fails {Show-AiMessage $keys @('Error') 'Action unavailable'} 'UserCancelled'
+    $keys=New-Keys @('Details','Esc','Enter')
+    $detailItems=@(@{Kind='Account';Label='Account';Detail='Usage: Unknown | Previous error retained'})
+    Check ((Read-AiMenu $keys @('Accounts') $detailItems).Kind -eq 'Select') 'usage details returns to account selection'
+    Check (($keys.State.Frames|ForEach-Object {$_ -join ' '}) -match 'Previous error retained') 'usage reader retains full account detail'
+    $safeError=[InvalidOperationException]::new('PRIVATE-SENTINEL')
+    Check (-not ((Get-AiErrorMessage $safeError) -join ' ').Contains('PRIVATE-SENTINEL')) 'unknown error details never expose raw diagnostics'
     $c=New-FixtureContext (Join-Path $Root 'menu-actions') 'codex';$c.Available=$true
     Set-FixtureNative $c (New-FixtureSnapshot $c 'one' 'synthetic-picker-login');$null=Invoke-AiOperation $c 'Save'
     Set-FixtureLogin $c (New-FixtureSnapshot $c 'two' 'synthetic-picker-login')

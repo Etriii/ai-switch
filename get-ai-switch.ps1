@@ -1,6 +1,7 @@
 param(
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$')][string]$Repository='Etriii/ai-switch',
-    [ValidatePattern('^(latest|v\d+\.\d+\.\d+)$')][string]$Version='latest'
+    [ValidatePattern('^(latest|v\d+\.\d+\.\d+)$')][string]$Version='latest',
+    [string]$InstallDirectory=''
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -40,7 +41,9 @@ try {
     $manifest=Import-PowerShellDataFile (Join-Path $destination 'runtime.psd1')
     if($manifest.Version -cne $number -or $seen.Count -ne $manifest.Assets.Count){throw 'Release manifest mismatch.'}
     foreach($asset in $manifest.Assets){if(-not $seen.ContainsKey($asset)){throw 'Release asset missing.'}}
-    & (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $destination 'install.ps1')
+    $installArguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $destination 'install.ps1'))
+    if($InstallDirectory){$installArguments+=@('-InstallDirectory',$InstallDirectory)}
+    & (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') @installArguments
     if($LASTEXITCODE -ne 0){throw 'Installation failed; downloaded recovery source is retained.'}
     Write-Output ('Installed ai-switch '+$number+'. Reopen your terminal. Recovery source: '+$destination)
 } catch {

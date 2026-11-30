@@ -15,7 +15,7 @@ ai-switch --help
 npm uninstall -g ai-switch
 ```
 
-The npm launcher forwards arguments and exit codes to Windows PowerShell without a shell wrapper. npm manages its command/PATH placement; it does not run the separate current-user installer or change native provider commands. Uninstall keeps saved accounts. The package is marked private to prevent accidental npm-registry publication; GitHub package installation still works. No dependency packages or install-time scripts are required. npm-registry publication would require choosing an available package name and explicitly publishing it.
+The npm launcher forwards arguments and exit codes to Windows PowerShell without a shell wrapper. npm manages its global install location and command/PATH placement; it does not prompt for a folder or run the standalone installer. Use the release installer below to choose a folder. Native provider commands are unchanged; uninstall keeps saved accounts. The package is marked private to prevent accidental npm-registry publication; GitHub package installation still works. No dependency packages or install-time scripts are required. npm-registry publication would require choosing an available package name and explicitly publishing it.
 
 **GitHub Releases**, without Node.js or Git:
 
@@ -25,23 +25,22 @@ Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Etriii/ai-
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\get-ai-switch.ps1 -Version v0.1.0
 ```
 
-The downloader checks the versioned ZIP's SHA-256 checksum, archive paths, size and runtime manifest before calling the existing installer. Checksums detect corruption; trust still comes from the chosen repository/release. It retains downloaded source for recovery. Re-run for an updated tag, or omit `-Version` for the latest stable release. Use the retained source `uninstall.ps1` to remove this installation; account records remain.
+The downloader checks the versioned ZIP's SHA-256 checksum, archive paths, size and runtime manifest, then the installer asks where to put AI Switch and creates the selected folder. Press Enter to accept the default. Checksums detect corruption; trust still comes from the chosen repository/release. It retains downloaded source for recovery. Re-run for an updated tag, or omit `-Version` for the latest stable release. Choose the same installation folder when updating. Use the retained source `uninstall.ps1` to remove this installation; account records remain.
+
+When switching from npm to the standalone installer, run `npm uninstall -g ai-switch` first so the older npm launcher does not take precedence. Saved accounts are retained.
 
 Maintainers: `.github/workflows/release.yml` runs the full disposable suite and npm checks on Windows before packaging a matching `v<runtime version>` tag and publishing its ZIP/checksum. Manual workflow dispatch verifies/builds an artifact without publishing. Build locally with `npm run pack:release`; inspect the ignored `dist/` files. Tagging, pushing and publishing are separate actions; nothing is published by editing this checkout.
 
 ## Run and command interface
 
-From the checked source directory, including paths with spaces:
+After installation, run these commands from any folder:
 
 ```powershell
-Set-Location 'D:\ACollectionOfDevelopedSystems\ActiveDevelopment\ai-switch'
-.\ai-switch.cmd --help
-.\ai-switch.cmd --version
-.\ai-switch.cmd
-.\ai-switch.cmd codex
-.\ai-switch.cmd claude
-# Equivalent PowerShell entrypoint:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\ai-switch.ps1' --help
+ai-switch --help
+ai-switch --version
+ai-switch
+ai-switch codex
+ai-switch claude
 ```
 
 These are the complete command forms. No login, logout, switch, usage, install, uninstall or update subcommand exists. Installation uses separate scripts below. ExecutionPolicy Bypass is process-local; do not change persistent execution policy or profiles.
@@ -49,7 +48,8 @@ These are the complete command forms. No login, logout, switch, usage, install, 
 | Screen/action | Behavior |
 | --- | --- |
 | Root | Codex, Claude (deferred), Exit |
-| Provider header | Observed native identity: saved, unmanaged, signed out or Unknown; effective home, missing executable and capability/recovery errors |
+| Provider header | Observed native identity: saved, unmanaged, signed out or Unknown; setup problems have plain-language guidance |
+| Unsupported setup | View setup instructions, Check again and Back; account actions are unavailable until the capability check passes. Instructions include the effective home and specific refusal reason |
 | Saved account | Enter activates its verified identity; already active is a no-op. Duplicate labels include opaque record IDs; no account count cap |
 | Save current login | Appears for a verified unmanaged login; imports its protected snapshot |
 | Add account | Saves/imports an unmanaged login first or requires a separate warning/confirmation; official browser login through an established adapter |
@@ -59,7 +59,20 @@ These are the complete command forms. No login, logout, switch, usage, install, 
 | Review pending recovery | Appears for a pending journal; explicit confirmation and adapter/process guards required |
 | Back / Esc | Returns to the previous screen |
 
-Up/Down navigates and scrolls; Enter selects; Esc returns; R refreshes the highlighted account or asks for one; Ctrl+C cancels and restores terminal state. Login callbacks inherit terminal stdin/stdout/stderr. Help/version work with redirected I/O; interactive invocations refuse redirected input/output. Unknown is not signed out; a selected record is not native identity proof. Codex actions require the supported backend described below.
+Saved accounts and actions have separate headings. The selected account shows a usage summary; U opens the full cached usage without making a query. Up/Down navigates and scrolls; Home/End and Page Up/Down move through long lists/messages; Enter selects; Esc returns; R refreshes the highlighted account or asks for one; Ctrl+C cancels and restores terminal state. Error messages are scrollable text with recovery guidance. Successful actions show a status in the picker. Login callbacks inherit terminal stdin/stdout/stderr. Help/version work with redirected I/O; interactive invocations refuse redirected input/output. Unknown is not signed out; a selected record is not native identity proof. Codex actions require the supported backend described below.
+
+### Standard OpenAI/ChatGPT setup
+
+`UnsupportedBackend` means the effective native configuration is outside this adapter's supported authentication mode. A custom model provider is one cause; AI Switch does not change that route automatically. For standard ChatGPT subscription accounts, back up the effective `config.toml`, close native sessions, and use these settings at the top level, before any TOML table:
+
+```toml
+model_provider = "openai"
+cli_auth_credentials_store = "file"
+```
+
+Remove custom `model_providers` definitions, profiles and authentication/workspace overrides from the effective configuration. Preserve unrelated settings. Clear authentication environment overrides in the terminal running the picker. If file storage has no ChatGPT login, use the official `codex login` before saving the current login. Reopen AI Switch and choose **Check again**. The binary, process, configuration and identity checks still apply; fixing one setup issue can reveal the next prerequisite.
+
+The global command uses the installed runtime. Update using the same installation method to pick up source changes.
 
 ai-switch exit codes: 0 success/Back, 2 invalid/noninteractive invocation, 3 safety/unsupported refusal, 4 confirmed reauthentication required, 1 other failure, 130 cancellation. Action errors inside a functioning menu are displayed without closing it. Install/uninstall use 0 success/cancellation/no-op, 2 invalid arguments and 1 failure/refusal.
 
@@ -69,7 +82,7 @@ Windows PowerShell 5.1 and native .NET/Windows DPAPI are required. No Node, Pyth
 
 | Inspected native version | Native support |
 | --- | --- |
-| Codex CLI 0.172.0 | Adapter restricted to the exact inspected executable SHA-256 `3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6`, native-resolved user/system configuration, explicit `cli_auth_credentials_store = "file"`, default OpenAI subscription routing and no managed requirements. Other binaries/modes refuse. Current custom routing on the inspected machine remains unsupported; configuration is never changed automatically |
+| Codex CLI 0.172.0 | Adapter restricted to the exact inspected executable SHA-256 `3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6`, native-resolved user/system configuration, explicit `cli_auth_credentials_store = "file"`, default OpenAI subscription routing and no managed requirements. Other binaries/modes refuse. Custom routing remains unsupported; the picker never changes native configuration |
 | Claude Code 2.1.319 | No supported mutation backend. Candidate Windows subscription file is documented, but complete identity/cache resources and a side-effect-free verifier remain unverified. Immutable session/account/home provenance is missing |
 | synthetic-codex-file-cache-v1 / synthetic-claude-file-cache-v1 | Test-only injected disposable models; no production mock flag |
 
@@ -83,30 +96,26 @@ Use accounts sequentially. Close affected native sessions/background services be
 
 Disposable installation, reinstall, uninstall and installed-runtime integration pass on Windows PowerShell 5.1. A sandbox previously denied atomic replacement/cleanup; an ordinary-session run passed those operations and exposed a separate null-setting uninstall failure, which is fixed. No real installation, user PATH change or collector setup occurred. Keep the checked source checkout for recovery/uninstall retry.
 
-The no-argument installer copies only the explicit assets in runtime.psd1 to %LOCALAPPDATA%\AI Switch\app. Tests, planning output and native homes are not installed wholesale. Account directories live beside app.
+The standalone installer asks for an installation folder, creates it if needed, and puts the runtime in its `app` subfolder. Enter an absolute local folder; spaces and environment-variable references are supported. Press Enter for the default under your local application data. Tests, planning output and native homes are not installed wholesale. Saved accounts stay in local application data regardless of the runtime location.
 
 ```powershell
-# User-run only, from source:
+# From the downloaded or checked source folder:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\install.ps1'
-# From another directory, quote the source path:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'D:\ACollectionOfDevelopedSystems\ActiveDevelopment\ai-switch\install.ps1'
 # Reopen the terminal, then:
 ai-switch --help
 ai-switch --version
 ```
 
-Re-run that source install.ps1 after checking a local source revision to refresh installed files. There is no updater command, remote download script or provider update. Source manifest, script syntax, version output and copy hashes are validated. A complete staged tree precedes directory promotion; app\.ai-switch-install.json records installed asset hashes. Existing unrelated app files survive promotion. An unowned runtime filename collision or reparse point refuses. Reinstall intentionally replaces manifest-owned files; keep custom changes elsewhere.
+Re-run the installer after checking a local source revision and choose the same folder to refresh installed files. The installed installer defaults to its own location. For unattended installation, both `install.ps1` and the release downloader accept `-InstallDirectory`; omitting it with redirected input/output refuses without installing. There is no update subcommand or provider update. Source manifest, script syntax, version output and copy hashes are validated. A complete staged tree precedes directory promotion; app\.ai-switch-install.json records installed asset hashes. Existing unrelated app files survive promotion. An unowned runtime filename collision or reparse point refuses. Reinstall intentionally replaces manifest-owned files; keep custom changes elsewhere.
 
 Only current-user PATH changes. One canonical app entry is appended if no equivalent entry exists; raw unrelated segments, variable references and empty segments remain. A pre-existing equivalent entry is never claimed; reinstall does not duplicate it. Observed concurrent changes refuse; uncoordinated external writers can still race. Machine/provider PATH entries, profiles and the invoking process environment are untouched. An environment-change broadcast is sent; reopen the terminal to reload PATH.
 
 ```powershell
-# Retained source uninstaller:
+# From the retained source folder; select the installation folder when prompted:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\uninstall.ps1'
-# Or installed copy, before removal:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AI Switch\app\uninstall.ps1"
 ```
 
-Uninstall accepts no arguments. It previews every owned asset, receipt, exact PATH entry, effective Claude user key/receipt and retained accounts. Type exactly UNINSTALL to proceed; anything else cancels. Redirected I/O cancels safely. Only unchanged manifest files and the install receipt are deleted, along with one exact installer-added PATH entry and empty owned directories. Pre-existing/equivalent or independently edited entries remain. Source, unrelated app files, native credentials/settings/history and account data remain. There is no purge command.
+The source uninstaller asks for the installation folder, or accepts `-InstallDirectory`. The installed uninstaller discovers its own folder. It previews every owned asset, receipt, exact PATH entry, effective Claude user key/receipt and retained accounts. Type exactly UNINSTALL to proceed; anything else cancels. Redirected I/O never confirms removal. Only unchanged manifest files and the install receipt are deleted, along with one exact installer-added PATH entry and empty owned directories. Pre-existing/equivalent or independently edited entries remain. Source, unrelated app files, native credentials/settings/history and account data remain. There is no purge command.
 
 A changed owned runtime file refuses deletion: preserve the edit outside app, rerun the checked source installer, then uninstall. After partial removal, rerun the retained source uninstaller; install refuses a receipt marked Removing until uninstall finishes. Missing owned files are tolerated on that retry.
 
@@ -159,7 +168,7 @@ Codex recovery uses the same supported-backend/process guards. Claude recovery s
 
 Do not delete journals, edit native files or retry switches around a conflict. Close affected sessions and preserve protected provider data/current native state for diagnosis without copying credentials into ordinary logs. A separately authorized official login may ultimately be needed. Local rollback cannot reverse server-side revocation or guarantee reuse of an invalidated refresh token. Offline/429/quota exhaustion/token age alone are not reauthentication proof; keep saved records. Mismatched reauthentication must not replace another saved identity.
 
-Installation recovery uses %LOCALAPPDATA%\AI Switch\install.pending.json, .app-stage-<id> and .app-backup-<id>. Re-run checked source install.ps1: it discards interrupted staging only while the old app is unchanged, restores a moved old runtime before promotion, or finishes verified promotion cleanup. Source/version mismatch or copy failure preserves the old runtime when recovery succeeds. External changes, unreadable state and cleanup failure retain evidence and refuse. Do not manually rename/delete artifacts; retain source and trees for diagnosis. A PATH failure after promotion can leave a coherent installed app; rerun the source installer to recheck/add its missing entry.
+Installation recovery uses `install.pending.json`, `.app-stage-<id>` and `.app-backup-<id>` in the selected installation folder. Re-run the checked source installer and choose the same folder: it discards interrupted staging only while the old app is unchanged, restores a moved old runtime before promotion, or finishes verified promotion cleanup. Source/version mismatch or copy failure preserves the old runtime when recovery succeeds. External changes, unreadable state and cleanup failure retain evidence and refuse. Do not manually rename/delete artifacts; retain source and trees for diagnosis. A PATH failure after promotion can leave a coherent installed app; rerun the source installer to recheck/add its missing entry.
 
 Provider upgrades require renewed version-bound backend/resource/auth precedence, identity, login-side-effect and refresh-ownership proof before enabling adapters. Revalidate Claude provenance/settings precedence. Unknown mode/schema stays unsupported. Do not force a weaker backend or transplant DPAPI records across users as a repair.
 

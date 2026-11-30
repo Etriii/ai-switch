@@ -1,4 +1,8 @@
-function Stop-Ai([string]$Code) { throw [InvalidOperationException]::new($Code) }
+function Stop-Ai([string]$Code,[string]$Reason='') {
+    $exception=[InvalidOperationException]::new($Code)
+    if($Reason){$exception.Data['AiReason']=$Reason}
+    throw $exception
+}
 
 function ConvertTo-AiMap($Value) {
     if ($null -eq $Value) { return $null }

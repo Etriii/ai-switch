@@ -13,9 +13,18 @@ $count=& $module {
     }
     $metadata=@{Configuration=@{layers=@(@{name=@{type='user';profile=$null};config=@{cli_auth_credentials_store='file'}})};Requirements=$null}
     Assert-AiCodexConfiguration $metadata;Check $true 'native-resolved explicit file storage accepted'
+    $metadata.Configuration.layers[0].config.model_provider='custom'
+    try {Assert-AiCodexConfiguration $metadata;throw 'ExpectedRefusal'} catch {
+        Check ($_.Exception.Message -ceq 'UnsupportedBackend' -and $_.Exception.Data['AiReason'] -ceq 'CustomProvider') 'custom route refusal carries safe actionable reason'
+        Check ((Get-AiErrorMessage $_.Exception) -contains 'model_provider = "openai"') 'custom route guidance targets standard OpenAI'
+    }
+    $metadata.Configuration.layers[0].config.Remove('model_provider')
     foreach($bad in @('keyring','auto','ephemeral')) {
         $metadata.Configuration.layers[0].config.cli_auth_credentials_store=$bad
         Fails {Assert-AiCodexConfiguration $metadata} 'UnsupportedBackend'
+    }
+    try {Assert-AiCodexConfiguration $metadata;throw 'ExpectedRefusal'} catch {
+        Check ($_.Exception.Message -ceq 'UnsupportedBackend' -and $_.Exception.Data['AiReason'] -ceq 'CredentialStore') 'credential store refusal carries distinct safe reason'
     }
     $metadata.Configuration.layers[0].config.cli_auth_credentials_store='file'
     $metadata.Requirements=@{cliAuthCredentialsStore='file'}

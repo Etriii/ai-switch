@@ -20,38 +20,39 @@ function Read-AiCodexConfiguration($C) {
 
 function Assert-AiCodexConfiguration($Metadata) {
     if($Metadata -isnot [hashtable] -or $Metadata.Configuration -isnot [hashtable] -or
-       -not $Metadata.Configuration.ContainsKey('layers') -or $null -ne $Metadata.Requirements){Stop-Ai 'UnsupportedBackend'}
+       -not $Metadata.Configuration.ContainsKey('layers') -or $null -ne $Metadata.Requirements){Stop-Ai 'UnsupportedBackend' 'ManagedConfiguration'}
     $layers=@($Metadata.Configuration.layers);$effective=@{}
     for($i=$layers.Count-1;$i -ge 0;$i--) {
         $layer=$layers[$i]
-        if($layer -isnot [hashtable] -or $layer.config -isnot [hashtable]){Stop-Ai 'UnsupportedBackend'}
+        if($layer -isnot [hashtable] -or $layer.config -isnot [hashtable]){Stop-Ai 'UnsupportedBackend' 'ConfigurationLayer'}
         if($layer.ContainsKey('disabledReason') -and $layer.disabledReason){continue}
-        if($layer.name.type -notin @('user','system')){Stop-Ai 'UnsupportedBackend'}
-        if($layer.name.ContainsKey('profile') -and $layer.name.profile){Stop-Ai 'UnsupportedBackend'}
+        if($layer.name.type -notin @('user','system')){Stop-Ai 'UnsupportedBackend' 'ConfigurationLayer'}
+        if($layer.name.ContainsKey('profile') -and $layer.name.profile){Stop-Ai 'UnsupportedBackend' 'AuthenticationOptions'}
         foreach($key in $layer.config.Keys){$effective[$key]=$layer.config[$key]}
     }
     # Managed/custom routes, credential helpers and profiles have different ownership.
-    if($effective.ContainsKey('model_provider') -and $effective.model_provider -cne 'openai'){Stop-Ai 'UnsupportedBackend'}
-    if(-not $effective.ContainsKey('cli_auth_credentials_store') -or $effective.cli_auth_credentials_store -cne 'file'){Stop-Ai 'UnsupportedBackend'}
-    foreach($key in @('chatgpt_base_url','forced_login_method','forced_chatgpt_workspace_id','auth','auth_routes','profile','profiles','model_providers')) {
-        if($effective.ContainsKey($key)){Stop-Ai 'UnsupportedBackend'}
+    if($effective.ContainsKey('model_provider') -and $effective.model_provider -cne 'openai'){Stop-Ai 'UnsupportedBackend' 'CustomProvider'}
+    if(-not $effective.ContainsKey('cli_auth_credentials_store') -or $effective.cli_auth_credentials_store -cne 'file'){Stop-Ai 'UnsupportedBackend' 'CredentialStore'}
+    if($effective.ContainsKey('model_providers')){Stop-Ai 'UnsupportedBackend' 'CustomProvider'}
+    foreach($key in @('chatgpt_base_url','forced_login_method','forced_chatgpt_workspace_id','auth','auth_routes','profile','profiles')) {
+        if($effective.ContainsKey($key)){Stop-Ai 'UnsupportedBackend' 'AuthenticationOptions'}
     }
     if($effective.ContainsKey('features')) {
-        foreach($key in $effective.features.Keys){if($key -match 'auth|secret|gateway|federat'){Stop-Ai 'UnsupportedBackend'}}
+        foreach($key in $effective.features.Keys){if($key -match 'auth|secret|gateway|federat'){Stop-Ai 'UnsupportedBackend' 'AuthenticationOptions'}}
     }
 }
 
 function Assert-AiCodexCapability($C) {
     foreach($entry in [Environment]::GetEnvironmentVariables().GetEnumerator()) {
         if($entry.Key -match '^(OPENAI_|CODEX_(API|ACCESS|AUTH|PROFILE|CONFIG|MANAGED|TOKEN|REFRESH|REVOKE|LOGIN|GATEWAY)|AZURE_OPENAI_)' -and
-           -not [string]::IsNullOrWhiteSpace([string]$entry.Value)){Stop-Ai 'UnsupportedBackend'}
+           -not [string]::IsNullOrWhiteSpace([string]$entry.Value)){Stop-Ai 'UnsupportedBackend' 'AuthOverride'}
     }
     if((Get-AiHash ([IO.File]::ReadAllBytes($C.Binary))) -cne $C.BinaryHash){Stop-Ai 'NativeVersionUnsupported'}
     # Refuse current custom routing without spawning a process against that home.
     $configPath=Join-Path $C.Home 'config.toml'
     if([IO.File]::Exists($configPath)) {
         $text=[IO.File]::ReadAllText($configPath)
-        if($text -match '(?m)^\s*model_provider\s*=\s*["''](?!openai["''])'){Stop-Ai 'UnsupportedBackend'}
+        if($text -match '(?m)^\s*model_provider\s*=\s*["''](?!openai["''])'){Stop-Ai 'UnsupportedBackend' 'CustomProvider'}
     }
     if(& $C.Processes){Stop-Ai 'ProviderBusy'}
     Assert-AiCodexConfiguration (& $C.ReadConfiguration $C)

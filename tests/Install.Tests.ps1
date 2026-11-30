@@ -10,12 +10,34 @@ $count=& $module {
         Check $caught ('Expected refusal '+$Code)
     }
     $f=New-InstallFixture (Join-Path $Root 'install') $Project $Tests;$c=$f.C;$source=$f.Source;$m=$f.Manifest
+    $chosen=Join-Path (Join-Path $Root 'install') 'Chosen programs/AI Switch'
+    $selected=Read-AiInstallationDirectory {param($Prompt) return $chosen}.GetNewClosure()
+    Check ($selected -ceq [IO.Path]::GetFullPath($chosen)) 'prompt accepts a custom installation folder with spaces'
+    Check (-not [IO.Directory]::Exists($selected)) 'folder selection itself makes no filesystem changes'
+    $c.Root=$selected
+    Check ((Read-AiInstallationDirectory {param($Prompt) return ''}) -ceq (Get-AiDefaultInstallationDirectory)) 'blank input accepts the default folder'
+    $answers=New-Object 'Collections.Generic.Queue[string]';$answers.Enqueue('relative-folder');$answers.Enqueue($chosen)
+    Check ((Read-AiInstallationDirectory {param($Prompt) return $answers.Dequeue()}.GetNewClosure()) -ceq $selected) 'invalid input is rejected and prompted again'
+    foreach($bad in @('relative-folder','C:relative','C:\','\\server\share\app','C:\bad;entry','C:\bad"entry','C:\bad*entry','C:\bad:entry','C:\nul\app',(Join-Path $source 'README.md'))) {
+        Fails {ConvertTo-AiInstallationDirectory $bad} 'InstallDirectoryInvalid'
+    }
+    Check ((ConvertTo-AiInstallationDirectory ('"'+$chosen+'"')) -ceq $selected) 'quoted folder input is supported'
+    Check ((ConvertTo-AiInstallationDirectory '%TEMP%\AI Switch') -ceq ([IO.Path]::GetFullPath((Join-Path $env:TEMP 'AI Switch')))) 'environment-variable references are expanded'
+    $headless=Invoke-InstallEntrypoint $f.Native (Join-Path $source 'install.ps1') ''
+    Check ($headless.Code -eq 1 -and $headless.Output.Contains('-InstallDirectory')) 'headless installation requires an explicit destination'
+    $invalid=Invoke-InstallEntrypoint $f.Native (Join-Path $source 'install.ps1') '-InstallDirectory relative-folder'
+    Check ($invalid.Code -eq 1 -and $invalid.Output.Contains('absolute local folder')) 'entrypoint refuses an invalid explicit destination'
+    $accountStore=$c.Collector.Store
     $app=Join-Path $c.Root 'app';$pathBefore=$c.State.Path
-    $sentinel=Join-Path $c.Root 'codex/retained.record';[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($sentinel))|Out-Null
+    $sentinel=Join-Path ([IO.Path]::GetDirectoryName($accountStore)) 'codex/retained.record';[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($sentinel))|Out-Null
     [IO.File]::WriteAllText($sentinel,'opaque-retained-data')
     $sourceBefore=@{};foreach($a in $m.Assets){$sourceBefore[$a]=Get-AiHash ([IO.File]::ReadAllBytes((Join-Path $source $a)))}
     $r=Invoke-AiInstall $c $source
     Check ($r.Status -eq 'Installed' -and [IO.Directory]::Exists($app)) 'install succeeds in spaces'
+    Check ($c.Collector.Store -ceq $accountStore) 'custom runtime location preserves the existing saved-account store'
+    $installedModule=Import-Module (Join-Path $app 'src/Installation.psm1') -PassThru
+    try {Check ((& $installedModule {Get-AiDefaultInstallationDirectory}) -ceq $c.Root) 'installed installer and uninstaller discover their custom root'}
+    finally {Remove-Module -ModuleInfo $installedModule -Force}
     Check ($c.State.Path -ceq ($pathBefore+';'+$app)) 'append only exact owned PATH segment; preserve literals and empty segments'
     Check (-not [IO.Directory]::Exists((Join-Path $app 'tests')) -and -not [IO.Directory]::Exists((Join-Path $app '.implementation-plans'))) 'runtime manifest excludes test/planning trees'
     Check ((Read-AiInstallReceipt $c $m).Assets.Count -eq $m.Assets.Count) 'receipt has explicit runtime assets only'
