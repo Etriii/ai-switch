@@ -48,6 +48,21 @@ $count=& $module {
     [IO.File]::AppendAllText((Join-Path $source 'README.md'),"`nFixture refresh revision.`n")
     $null=Invoke-AiInstall $c $source
     Check ([IO.File]::ReadAllText((Join-Path $app 'README.md')).Contains('Fixture refresh revision.')) 'reinstall refreshes source assets'
+    $legacy=Read-AiInstallReceipt $c $m
+    $legacy.Version='0.1.0'
+    foreach($asset in @('get-ai-switch.ps1','src/Update.psm1')) {
+        $legacy.Assets.Remove($asset)
+        [IO.File]::Delete((Join-Path $app $asset))
+    }
+    Write-AiInstallJson $c (Join-Path $app '.ai-switch-install.json') $legacy
+    $collision=Join-Path $app 'get-ai-switch.ps1'
+    [IO.File]::WriteAllText($collision,'unowned file')
+    Fails {Invoke-AiInstall $c $source} 'InstallConflict'
+    Check ([IO.File]::ReadAllText($collision) -ceq 'unowned file') 'upgrade retains an unowned new asset collision'
+    [IO.File]::Delete($collision)
+    $null=Invoke-AiInstall $c $source
+    Check ((Read-AiInstallReceipt $c $m).Version -eq $m.Version -and [IO.File]::Exists($collision)) 'original runtime upgrades to the new asset manifest'
+    Check ([IO.File]::Exists($sentinel) -and [IO.File]::ReadAllText($extra) -ceq 'user-file' -and $c.State.Writes -eq 1) 'upgrade retains saved accounts, unrelated files and PATH ownership'
     $before=Get-AiTreeHash $c $app;$copyState=@{N=0}
     $c.Copy={param($From,$To) $copyState.N++;if($copyState.N -eq 5){throw 'CopyFailure'};[IO.File]::Copy($From,$To,$false)}.GetNewClosure()
     Fails {Invoke-AiInstall $c $source} 'CopyFailure'

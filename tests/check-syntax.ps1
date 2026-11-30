@@ -20,5 +20,7 @@ if(@(Get-Command -Module Installation).Count -ne 3){Write-Output 'FAIL: installa
 $installation=Get-Module Installation
 & $installation {param($Source) $null=Get-AiAssetManifest $Source} $project
 $assetCount=(Import-PowerShellDataFile "$project/runtime.psd1").Assets.Count
-Write-Output ('PASS: PowerShell '+$PSVersionTable.PSVersion+'; '+$files.Count+' files parsed; both modules loaded; 6 + 3 exports; '+$assetCount+'-asset source manifest validated.')
+Import-Module "$project/src/Update.psm1" -Force
+if(@(Get-Command -Module Update).Count -ne 1){Write-Output 'FAIL: update exports.';exit 1}
+Write-Output ('PASS: PowerShell '+$PSVersionTable.PSVersion+'; '+$files.Count+' files parsed; three modules loaded; 6 + 3 + 1 exports; '+$assetCount+'-asset source manifest validated.')
 exit 0

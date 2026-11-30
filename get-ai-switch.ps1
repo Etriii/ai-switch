@@ -1,7 +1,8 @@
 param(
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$')][string]$Repository='Etriii/ai-switch',
     [ValidatePattern('^(latest|v\d+\.\d+\.\d+)$')][string]$Version='latest',
-    [string]$InstallDirectory=''
+    [string]$InstallDirectory='',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$MinimumVersion='0.0.0'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -12,6 +13,7 @@ if($Version -eq 'latest'){$release+='latest'}else{$release+='tags/'+$Version}
 $metadata=Invoke-RestMethod -Uri $release -Headers @{'User-Agent'='ai-switch-installer';Accept='application/vnd.github+json'}
 if($metadata.tag_name -notmatch '^v(\d+\.\d+\.\d+)$' -or $metadata.draft -or $metadata.prerelease){throw 'Expected a stable versioned release.'}
 $number=$Matches[1]
+if([version]$number -lt [version]$MinimumVersion){throw 'The latest release is older than this installation. Keep this copy until a newer release is published.'}
 $name='ai-switch-'+$number+'-windows.zip'
 $base='https://github.com/'+$Repository+'/releases/download/'+$metadata.tag_name+'/'
 $root=Join-Path ([IO.Path]::GetTempPath()) ('ai-switch-download-'+[guid]::NewGuid().ToString('N'))

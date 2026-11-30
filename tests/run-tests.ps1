@@ -1,7 +1,7 @@
 param([string]$Area = 'Core')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if ($Area -notin @('Core','Codex','PickerUsage','Install','All')) { Write-Output 'Unknown or unimplemented test area.'; exit 2 }
+if ($Area -notin @('Core','Codex','PickerUsage','Install','Update','All')) { Write-Output 'Unknown or unimplemented test area.'; exit 2 }
 if ($PSVersionTable.PSVersion.Major -ne 5) { Write-Output 'Run with Windows PowerShell 5.1.'; exit 2 }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('ai-switch-test-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root) | Out-Null
@@ -29,7 +29,7 @@ function Assert-FixturePath([string]$Path) {
 try {
     Assert-FixturePath (Join-Path $root 'store')
     Assert-Fails { Assert-FixturePath $env:USERPROFILE } 'FixtureEscape'
-    $areas=@($Area);if($Area -eq 'All'){$areas=@('Core','Codex','PickerUsage','Install','Integrated')}
+    $areas=@($Area);if($Area -eq 'All'){$areas=@('Core','Codex','PickerUsage','Install','Update','Integrated')}
     foreach($part in $areas) {
         $script:CleanupSafe=$false
         $suite = Join-Path $PSScriptRoot ($part+'.Tests.ps1')

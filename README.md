@@ -4,14 +4,14 @@ Windows PowerShell 5.1 account picker, protected account core and current-user r
 
 ## GitHub and npm installation
 
-Two distribution options use the same runtime from [Etriii/ai-switch](https://github.com/Etriii/ai-switch). These commands become usable after the source and matching `v0.1.0` tag/release are published. This checkout has not been pushed or published.
+Two distribution options use the same runtime from [Etriii/ai-switch](https://github.com/Etriii/ai-switch). These commands require the source and matching `v0.1.1` tag/release to be published. Local changes must be published before remote installation or update can retrieve them.
 
 **npm from GitHub**, with Node.js 18+ and Git installed:
 
 ```powershell
-npm install -g "github:Etriii/ai-switch#v0.1.0"
+npm install -g "github:Etriii/ai-switch#v0.1.1"
 ai-switch --help
-# Update by installing a newer reviewed tag with the same command.
+ai-switch update
 npm uninstall -g ai-switch
 ```
 
@@ -20,9 +20,9 @@ The npm launcher forwards arguments and exit codes to Windows PowerShell without
 **GitHub Releases**, without Node.js or Git:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Etriii/ai-switch/v0.1.0/get-ai-switch.ps1' -OutFile .\get-ai-switch.ps1
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Etriii/ai-switch/v0.1.1/get-ai-switch.ps1' -OutFile .\get-ai-switch.ps1
 # Review the downloaded script, then:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\get-ai-switch.ps1 -Version v0.1.0
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\get-ai-switch.ps1 -Version v0.1.1
 ```
 
 The downloader checks the versioned ZIP's SHA-256 checksum, archive paths, size and runtime manifest, then the installer asks where to put AI Switch and creates the selected folder. Press Enter to accept the default. Checksums detect corruption; trust still comes from the chosen repository/release. It retains downloaded source for recovery. Re-run for an updated tag, or omit `-Version` for the latest stable release. Choose the same installation folder when updating. Use the retained source `uninstall.ps1` to remove this installation; account records remain.
@@ -38,12 +38,14 @@ After installation, run these commands from any folder:
 ```powershell
 ai-switch --help
 ai-switch --version
+ai-switch update
+ai-switch update --source 'D:\projects\ai-switch'
 ai-switch
 ai-switch codex
 ai-switch claude
 ```
 
-These are the complete command forms. No login, logout, switch, usage, install, uninstall or update subcommand exists. Installation uses separate scripts below. ExecutionPolicy Bypass is process-local; do not change persistent execution policy or profiles.
+These are the complete command forms. Installation and uninstall use separate scripts below; account actions use the picker. ExecutionPolicy Bypass is process-local; do not change persistent execution policy or profiles.
 
 | Screen/action | Behavior |
 | --- | --- |
@@ -72,7 +74,11 @@ cli_auth_credentials_store = "file"
 
 Remove custom `model_providers` definitions, profiles and authentication/workspace overrides from the effective configuration. Preserve unrelated settings. Clear authentication environment overrides in the terminal running the picker. If file storage has no ChatGPT login, use the official `codex login` before saving the current login. Reopen AI Switch and choose **Check again**. The binary, process, configuration and identity checks still apply; fixing one setup issue can reveal the next prerequisite.
 
-The global command uses the installed runtime. Update using the same installation method to pick up source changes.
+The global command uses the installed runtime. `ai-switch update` refreshes that copy from the latest stable GitHub release. For npm installations it installs the matching GitHub tag through npm, with lifecycle scripts disabled; Node.js, npm and Git must remain available. It verifies that the active npm global prefix owns this copy before installing. For standalone installations it reuses the checksum-verified release downloader and transactional installer with the existing destination. Remote update refuses an older release; it requires a published stable release and network access.
+
+To install reviewed local changes before publishing, run `ai-switch update --source '<source folder>'` using the installed command. Relative folders resolve from the current directory. This explicitly installs that source revision, including an older version if selected. npm installs a copy rather than linking the checkout. Standalone updates preserve unrelated app files and current-user PATH ownership using the existing installer. Both methods retain saved accounts and leave native provider installations alone. Close other AI Switch windows before updating; restart the picker afterward. Failed updates return exit code 1; success is reported only after the installer exits successfully.
+
+An older installed version without the update command needs one bootstrap refresh. For npm, pack the checked source with `npm pack --ignore-scripts`, then run `npm install -g --ignore-scripts '<path to the resulting .tgz>'`. For standalone, run the checked source `install.ps1` and choose the existing installation folder. Afterward, `ai-switch update` is available. Running update directly from an uninstalled checkout refuses; use the installed command.
 
 ai-switch exit codes: 0 success/Back, 2 invalid/noninteractive invocation, 3 safety/unsupported refusal, 4 confirmed reauthentication required, 1 other failure, 130 cancellation. Action errors inside a functioning menu are displayed without closing it. Install/uninstall use 0 success/cancellation/no-op, 2 invalid arguments and 1 failure/refusal.
 
@@ -94,7 +100,7 @@ Use accounts sequentially. Close affected native sessions/background services be
 
 ## Install, reinstall-refresh and uninstall
 
-Disposable installation, reinstall, uninstall and installed-runtime integration pass on Windows PowerShell 5.1. A sandbox previously denied atomic replacement/cleanup; an ordinary-session run passed those operations and exposed a separate null-setting uninstall failure, which is fixed. No real installation, user PATH change or collector setup occurred. Keep the checked source checkout for recovery/uninstall retry.
+Disposable installation, reinstall, uninstall and installed-runtime integration pass on Windows PowerShell 5.1. Tests use disposable runtime folders and injected PATH persistence. They do not change the real user PATH or collector setup. Keep the checked source checkout for recovery/uninstall retry.
 
 The standalone installer asks for an installation folder, creates it if needed, and puts the runtime in its `app` subfolder. Enter an absolute local folder; spaces and environment-variable references are supported. Press Enter for the default under your local application data. Tests, planning output and native homes are not installed wholesale. Saved accounts stay in local application data regardless of the runtime location.
 
@@ -106,7 +112,7 @@ ai-switch --help
 ai-switch --version
 ```
 
-Re-run the installer after checking a local source revision and choose the same folder to refresh installed files. The installed installer defaults to its own location. For unattended installation, both `install.ps1` and the release downloader accept `-InstallDirectory`; omitting it with redirected input/output refuses without installing. There is no update subcommand or provider update. Source manifest, script syntax, version output and copy hashes are validated. A complete staged tree precedes directory promotion; app\.ai-switch-install.json records installed asset hashes. Existing unrelated app files survive promotion. An unowned runtime filename collision or reparse point refuses. Reinstall intentionally replaces manifest-owned files; keep custom changes elsewhere.
+Use `ai-switch update` for a release update, or re-run the installer after checking a local source revision and choose the same folder to refresh installed files. The installed installer defaults to its own location. For unattended installation, both `install.ps1` and the release downloader accept `-InstallDirectory`; omitting it with redirected input/output refuses without installing. Source manifest, script syntax, version output and copy hashes are validated. A complete staged tree precedes directory promotion; app\.ai-switch-install.json records installed asset hashes. Existing unrelated app files survive promotion. An unowned runtime filename collision or reparse point refuses, including new updater filenames when upgrading an original 0.1.0 installation. Reinstall intentionally replaces manifest-owned files; keep custom changes elsewhere.
 
 Only current-user PATH changes. One canonical app entry is appended if no equivalent entry exists; raw unrelated segments, variable references and empty segments remain. A pre-existing equivalent entry is never claimed; reinstall does not duplicate it. Observed concurrent changes refuse; uncoordinated external writers can still race. Machine/provider PATH entries, profiles and the invoking process environment are untouched. An environment-change broadcast is sent; reopen the terminal to reload PATH.
 
@@ -178,6 +184,7 @@ Implemented disposable commands, from the project root:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Area Install
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Area Update
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Area All
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\check-syntax.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Area Codex
@@ -187,6 +194,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -A
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -Area PickerUsage
 ```
 
-All composes Core, Codex, PickerUsage, Install and an installed-copy two-provider synthetic journey. Claude synthetic coverage remains as a regression safeguard; it does not enable the deferred provider. Homes, settings/PATH persistence, providers/processes and login outcomes are synthetic internal injections. Actual DPAPI/ACL/mutex behavior is separate platform proof. No real user installation occurs. Fake cancellation uses child exit 130. Failed runs retain unique ai-switch-test-* temporary roots; success removes only validated owned roots after all checks. The complete suite passed, followed by focused checks for subsequent scoped edits; the exact package PROGRESS.md records commands/counts and limits.
+All composes Core, Codex, PickerUsage, Install, Update and an installed-copy two-provider synthetic journey. Claude synthetic coverage remains as a regression safeguard; it does not enable the deferred provider. Homes, settings/PATH persistence, providers/processes and login outcomes are synthetic internal injections. Actual DPAPI/ACL/mutex behavior is separate platform proof. No real user installation occurs in these suites. Fake cancellation uses child exit 130. Failed runs retain unique ai-switch-test-* temporary roots; success removes only validated owned roots after all checks. npm tests also exercise self-update from a local source folder in a disposable npm prefix, with offline mode and lifecycle scripts disabled. Release metadata and command routing use fixtures; live GitHub download/update is separate acceptance.
 
-Live OAuth, native switching/recovery/rotation, authenticated quota, user installation and real settings/PATH edits remain NOT_RUN. The package RUNBOOK.md delivers the user-run Codex checklist, switch-back and recovery steps. Begin only when the target terminal has a supported capability and no affected native actors. The inspected host's custom route remains unsupported; do not overwrite that configuration just to pass a check. Save the original supported account and record its ID/home privately before adding another. Stop on the first native-state risk and preserve evidence. Claude real-account/collector testing is deferred.
+Live OAuth, native switching/recovery/rotation, authenticated quota, standalone user installation and real settings/PATH edits remain NOT_RUN. The package RUNBOOK.md delivers the user-run Codex checklist, switch-back and recovery steps. Begin only when the target terminal has a supported capability and no affected native actors. The inspected host's custom route remains unsupported; do not overwrite that configuration just to pass a check. Save the original supported account and record its ID/home privately before adding another. Stop on the first native-state risk and preserve evidence. Claude real-account/collector testing is deferred.

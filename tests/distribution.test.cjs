@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const run = (args) => spawnSync(process.execPath, [path.join(root, 'bin/ai-switch.cjs'), ...args], { cwd: root, encoding: 'utf8' });
 test('npm launcher forwards arguments and runtime exit codes', { skip: process.platform !== 'win32' }, () => {
-  for (const [args, status] of [[['--help'], 0], [['--version'], 0], [['unknown'], 2], [['--help', 'extra'], 2], [['x & echo UNSAFE'], 2], [[], 2]]) {
+  for (const [args, status] of [[['--help'], 0], [['--version'], 0], [['unknown'], 2], [['--help', 'extra'], 2], [['x & echo UNSAFE'], 2], [['update', '--source'], 2], [['update', '--bad'], 2], [['update', '--source', ''], 2], [['update'], 1], [[], 2]]) {
     const result = run(args);
     assert.equal(result.status, status, result.stderr + result.stdout);
     assert.equal(result.stderr, '');
@@ -17,6 +17,43 @@ test('npm launcher forwards arguments and runtime exit codes', { skip: process.p
   }
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   assert.equal(run(['--version']).stdout.trim(), `ai-switch ${version}`);
+});
+
+test('installed npm command refreshes its own runtime from local source', { skip: process.platform !== 'win32' }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-switch-update-test-'));
+  const source = path.join(temp, 'source with spaces & symbols');
+  const prefix = path.join(temp, 'npm prefix');
+  const env = { ...process.env, npm_config_prefix: prefix, npm_config_cache: path.join(temp, 'cache'), npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false' };
+  const npm = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'where npm.cmd'], { encoding: 'utf8' });
+  assert.equal(npm.status, 0, npm.stderr);
+  const cli = path.join(path.dirname(npm.stdout.trim().split(/\r?\n/)[0]), 'node_modules/npm/bin/npm-cli.js');
+  const invoke = (args) => spawnSync(process.execPath, [cli, ...args], { cwd: temp, encoding: 'utf8', env, timeout: 60000 });
+  try {
+    fs.mkdirSync(source);
+    const assets = [...fs.readFileSync(path.join(root, 'runtime.psd1'), 'utf8').matchAll(/'([^']+\.(?:ps1|psm1|psd1|cmd|md))'/g)].map((m) => m[1]);
+    for (const asset of [...assets, 'package.json', 'bin/ai-switch.cjs']) {
+      const destination = path.join(source, asset);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(path.join(root, asset), destination);
+    }
+    const install = invoke(['install', '--global', '--ignore-scripts', '--install-links', '--', source]);
+    assert.equal(install.status, 0, install.stderr + install.stdout);
+    const installed = path.join(prefix, 'node_modules/ai-switch');
+    assert.ok(!fs.lstatSync(installed).isSymbolicLink(), 'runtime must be a copy');
+    fs.appendFileSync(path.join(source, 'README.md'), '\nLocal update proof.\n');
+    const updated = spawnSync(process.execPath, [path.join(installed, 'bin/ai-switch.cjs'), 'update', '--source', source], { cwd: temp, encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(updated.status, 0, updated.stderr + updated.stdout);
+    assert.match(updated.stdout, /AI Switch updated/);
+    assert.match(fs.readFileSync(path.join(installed, 'README.md'), 'utf8'), /Local update proof/);
+    assert.ok(!fs.lstatSync(installed).isSymbolicLink());
+    const version = spawnSync(process.execPath, [path.join(installed, 'bin/ai-switch.cjs'), '--version'], { encoding: 'utf8', env });
+    assert.equal(version.status, 0, version.stderr);
+    assert.equal(version.stdout.trim(), `ai-switch ${JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version}`);
+  } finally {
+    assert.equal(path.dirname(temp), os.tmpdir());
+    assert.match(path.basename(temp), /^ai-switch-update-test-/);
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });
 test('npm package contains exactly the owned runtime and launcher', { skip: process.platform !== 'win32' }, () => {
   // Fixed command; no user or repository strings are interpolated into a shell.

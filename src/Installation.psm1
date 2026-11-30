@@ -218,8 +218,13 @@ function Read-AiInstallReceipt($C,$Manifest,[switch]$AllowMissing) {
     try {
         $r=ConvertFrom-AiJson ([IO.File]::ReadAllText($path))
         if($r.Schema -ne 1 -or $r.Version -notmatch '^\d+\.\d+\.\d+$' -or $r.PathAdded -isnot [bool] -or $r.State -notin @('Installed','Removing') -or $r.Assets -isnot [hashtable]){throw 'invalid'}
-        if($r.Assets.Count -ne $Manifest.Assets.Count){throw 'invalid'}
-        foreach($asset in $Manifest.Assets){if(-not $r.Assets.ContainsKey($asset) -or $r.Assets[$asset] -notmatch '^[a-f0-9]{64}$'){throw 'invalid'}}
+        $expected=@($Manifest.Assets)
+        # The original runtime predates the updater and release downloader assets.
+        if($r.Version -eq '0.1.0' -and $r.Assets.Count -eq ($expected.Count-2)) {
+            $expected=@($expected | Where-Object {$_ -notin @('get-ai-switch.ps1','src/Update.psm1')})
+        }
+        if($r.Assets.Count -ne $expected.Count){throw 'invalid'}
+        foreach($asset in $expected){if(-not $r.Assets.ContainsKey($asset) -or $r.Assets[$asset] -notmatch '^[a-f0-9]{64}$'){throw 'invalid'}}
         return $r
     } catch {Stop-Ai 'InstallReceiptInvalid'}
 }
@@ -242,8 +247,9 @@ function Invoke-AiInstall($C,[string]$Source) {
         Restore-AiInstallation $C
         $receipt=Read-AiInstallReceipt $C $manifest -AllowMissing
         if($null -ne $receipt -and $receipt.State -eq 'Removing'){Stop-Ai 'InstallRemoving'}
-        if($null -eq $receipt) {
-            foreach($asset in $manifest.Assets){if(Test-Path -LiteralPath (Join-Path $app $asset)){Stop-Ai 'InstallConflict'}}
+        foreach($asset in $manifest.Assets) {
+            if(($null -eq $receipt -or -not $receipt.Assets.ContainsKey($asset)) -and
+                (Test-Path -LiteralPath (Join-Path $app $asset))){Stop-Ai 'InstallConflict'}
         }
         $beforePath=[string](& $C.ReadPath)
         $pathAdded= -not (Test-AiPathEntry $beforePath $app)

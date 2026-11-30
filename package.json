@@ -1,6 +1,6 @@
 {
   "name": "ai-switch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Windows account picker for the official Codex CLI",
   "repository": { "type": "git", "url": "https://github.com/Etriii/ai-switch.git" },
   "homepage": "https://github.com/Etriii/ai-switch#readme",
@@ -9,6 +9,6 @@
   "os": ["win32"],
   "engines": { "node": ">=18" },
   "bin": { "ai-switch": "bin/ai-switch.cjs" },
-  "files": ["bin/ai-switch.cjs", "ai-switch.ps1", "runtime.psd1", "src", "install.ps1", "uninstall.ps1", "ai-switch.cmd", "README.md"],
+  "files": ["bin/ai-switch.cjs", "ai-switch.ps1", "runtime.psd1", "src", "install.ps1", "uninstall.ps1", "get-ai-switch.ps1", "ai-switch.cmd", "README.md"],
   "scripts": { "test": "node --test tests/distribution.test.cjs", "pack:release": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/build-release.ps1" }
 }
